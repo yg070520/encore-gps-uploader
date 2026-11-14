@@ -16,7 +16,15 @@ jobs:
         with:
           gradle-version: 8.5
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+        env:
+          MQTT_USERNAME: ${{ secrets.MQTT_USERNAME }}
+          MQTT_PASSWORD: ${{ secrets.MQTT_PASSWORD }}
+        run: |
+          if [ -z "$MQTT_USERNAME" ] || [ -z "$MQTT_PASSWORD" ]; then
+            echo "MQTT_USERNAME and MQTT_PASSWORD repository secrets are required" >&2
+            exit 1
+          fi
+          gradle assembleDebug --no-daemon
       - name: Sign APK with V1 and V2 schemes
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"

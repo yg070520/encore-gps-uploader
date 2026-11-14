@@ -64,6 +64,7 @@ object Logger {
         raw(f, line)
         appCtx = ctx.applicationContext
         sendUdp(line)
+        MqttPublisher.publish(ctx, line)
     }
 
     private val udpExec = java.util.concurrent.Executors.newSingleThreadExecutor()
