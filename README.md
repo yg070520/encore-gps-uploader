@@ -4,8 +4,8 @@
 GPS 数据同时通过 UDP 组播和 MQTT 上报，并写入本地日志。
 
 ## 数据上报
-- UDP 组播: `239.0.0.1:5007`
-- MQTT: `tcp://i.jatus.top:7904`，主题 `ec800m/test/status`
+- UDP 组播: `239.1.1.1:5007`
+- MQTT: `tcp://i.jatus.top:7904`，主题 `gpscsv`
 - MQTT 和 UDP 使用完全相同的 GPS 文本内容
 - MQTT 用户名和密码由 GitHub Actions Secrets `MQTT_USERNAME`、`MQTT_PASSWORD` 注入，不写入仓库
 

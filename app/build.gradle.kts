@@ -16,7 +16,7 @@ val mqttBrokerUri = config("MQTT_BROKER_URI", "tcp://i.jatus.top:7904")
 val mqttUsername = config("MQTT_USERNAME", "admin")
 val mqttPassword = config("MQTT_PASSWORD", "")
 val mqttClientId = config("MQTT_CLIENT_ID", "android")
-val mqttStatusTopic = config("MQTT_STATUS_TOPIC", "ec800m/test/status")
+val mqttStatusTopic = config("MQTT_STATUS_TOPIC", "gpscsv")
 
 android {
     namespace = "com.example.cartracker"
