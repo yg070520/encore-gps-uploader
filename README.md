@@ -6,9 +6,30 @@ GPS 数据同时通过 UDP 组播和 MQTT 上报，并写入本地日志。
 ## 数据上报
 - UDP 组播: `239.1.1.1:5007`
 - MQTT: `tcp://i.jatus.top:7904`，主题 `gpscsv`
+- MQTT 车况: 同一连接，主题 `carinfo`，每 5 秒一条 JSON（见下）
 - MQTT 和 UDP 使用完全相同的 GPS 文本内容
 - MQTT 用户名和密码由 GitHub Actions Secrets `MQTT_USERNAME`、`MQTT_PASSWORD` 注入，不写入仓库
 
+## 车况上报（carinfo）
+
+接收 CarProbe 广播 `com.carprobe.CAN_DATA`，缓存后每 5 秒发一次：
+
+```json
+{"ts":1764732000000,"oilAge":19,"voltage":12.0,"fuel":16,"waterTemp":22,"range":0,"mcuBattery":11.64,"ageSec":1,"stale":false}
+```
+
+| 字段 | 含义 |
+| --- | --- |
+| `oilAge` | 机油寿命 %（CAN `0x4A/04` 的 b[4]） |
+| `voltage` | 电压 V（b[6..7] × 0.1） |
+| `fuel` | 剩余油量 L（b[5]） |
+| `waterTemp` | 水温 ℃（b[3] - 40） |
+| `range` | 续航 km（`0x4A/02`） |
+| `mcuBattery` | 车机 MCU 自己测的电压，仅作参考 |
+| `ageSec` / `stale` | 距上次收到车况的秒数；超过 30 秒标记 `stale=true` |
+
+主题可用 `MQTT_CARINFO_TOPIC` 覆盖，默认 `carinfo`。
+数据来源是 CarProbe 的 Frida 脚本，需保证 CarProbe 的采集脚本在运行。
 ## 构建
 推到 GitHub,Actions 里 "Build APK" 跑完后在 Artifacts 下载 `CarTracker-debug`,装到车机。
 

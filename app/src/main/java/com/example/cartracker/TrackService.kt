@@ -90,6 +90,35 @@ class TrackService : Service() {
     private val amapLast = HashMap<String, Long>()
     private var lastSleepMs = 0L
 
+    private var carInfoPublishes = 0L
+
+    private val carInfoReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            CarInfo.onBroadcast(c, i)
+        }
+    }
+
+    private val carInfoBeat = object : Runnable {
+        override fun run() {
+            val payload = CarInfo.payload()
+            if (payload != null) {
+                MqttPublisher.publishTo(
+                    this@TrackService,
+                    BuildConfig.MQTT_CARINFO_TOPIC,
+                    payload
+                )
+                carInfoPublishes++
+                if (carInfoPublishes == 1L) {
+                    Logger.event(
+                        this@TrackService, "CARINFO_PUB",
+                        "topic=${BuildConfig.MQTT_CARINFO_TOPIC} $payload"
+                    )
+                }
+            }
+            handler.postDelayed(this, 5_000)
+        }
+    }
+
     private val locListener = object : LocationListener {
         override fun onLocationChanged(l: Location) {
             val dt = if (lastFixNanos == 0L) 0L else (l.elapsedRealtimeNanos - lastFixNanos) / 1_000_000
@@ -159,7 +188,8 @@ class TrackService : Service() {
             Logger.event(
                 this@TrackService, "HEARTBEAT",
                 "fixes_last_min=$delta total=$fixCount lastFixAgo=${ago}s sats=$satsUsed/$satsTotal " +
-                    "amap_msgs=$amapDelta listening=$listening"
+                    "amap_msgs=$amapDelta listening=$listening " +
+                    "carinfo_msgs=$carInfoPublishes carinfo_age=${CarInfo.ageSeconds()}s"
             )
             // 休眠检测: elapsedRealtime 含休眠、uptimeMillis 不含,二者之差的增量 = 两次心跳之间睡了多久
             val sleepNow = el - SystemClock.uptimeMillis()
@@ -189,8 +219,11 @@ class TrackService : Service() {
         (STANDARD_ACTIONS + VENDOR_GUESS_ACTIONS + AMAP_ACTIONS).forEach { f.addAction(it) }
         registerReceiver(dynReceiver, f)
 
+        registerReceiver(carInfoReceiver, IntentFilter(CarInfo.ACTION))
+
         registerGnss()
         handler.postDelayed(beat, 60_000)
+        handler.postDelayed(carInfoBeat, 5_000)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -283,6 +316,7 @@ class TrackService : Service() {
         }
         gnssCb = null
         try { unregisterReceiver(dynReceiver) } catch (_: Exception) {}
+        try { unregisterReceiver(carInfoReceiver) } catch (_: Exception) {}
         wakeLock?.let { if (it.isHeld) it.release() }
         super.onDestroy()
     }

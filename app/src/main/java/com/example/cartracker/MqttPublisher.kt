@@ -63,7 +63,9 @@ object MqttPublisher {
         scheduleConnect(0L)
     }
 
-    fun publish(context: Context, payload: String) {
+    fun publish(context: Context, payload: String) = publishTo(context, statusTopic, payload)
+
+    fun publishTo(context: Context, topic: String, payload: String) {
         start(context)
         scheduler.execute {
             val current = client ?: return@execute
@@ -74,7 +76,7 @@ object MqttPublisher {
 
             try {
                 current.publish(
-                    statusTopic,
+                    topic,
                     payload.toByteArray(Charsets.UTF_8),
                     1,
                     false

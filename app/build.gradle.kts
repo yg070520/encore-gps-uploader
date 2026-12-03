@@ -17,6 +17,7 @@ val mqttUsername = config("MQTT_USERNAME", "admin")
 val mqttPassword = config("MQTT_PASSWORD", "")
 val mqttClientId = config("MQTT_CLIENT_ID", "android")
 val mqttStatusTopic = config("MQTT_STATUS_TOPIC", "gpscsv")
+val mqttCarInfoTopic = config("MQTT_CARINFO_TOPIC", "carinfo")
 
 android {
     namespace = "com.example.cartracker"
@@ -34,6 +35,7 @@ android {
         buildConfigField("String", "MQTT_PASSWORD", quoted(mqttPassword))
         buildConfigField("String", "MQTT_CLIENT_ID", quoted(mqttClientId))
         buildConfigField("String", "MQTT_STATUS_TOPIC", quoted(mqttStatusTopic))
+        buildConfigField("String", "MQTT_CARINFO_TOPIC", quoted(mqttCarInfoTopic))
     }
 
     buildFeatures {
