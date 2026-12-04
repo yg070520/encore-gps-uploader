@@ -68,11 +68,13 @@ class MainActivity : Activity() {
         requestLocationPermission()
         TrackService.start(this, "activity")
         Watchdog.schedule(this)
+        UpdateChecker.check(this)
     }
 
     override fun onResume() {
         super.onResume()
         handler.post(tick)
+        UpdateChecker.onResume(this)
     }
 
     override fun onPause() {

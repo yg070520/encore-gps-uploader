@@ -33,6 +33,16 @@ GPS 数据同时通过 UDP 组播和 MQTT 上报，并写入本地日志。
 ## 构建
 推到 GitHub,Actions 里 "Build APK" 跑完后在 Artifacts 下载 `CarTracker-debug`,装到车机。
 
+## 版本号与应用内升级
+- 版本名由 CI 从标签生成: 推 `v0.3` 这样的标签 → `versionName=v0.3`;推 main 分支 → `versionName=main-<sha>`
+- `versionCode` 统一用构建日期(如 `26120400`),保证新构建总能覆盖旧版本安装
+- 每次发布用固定签名密钥(`KEYSTORE_BASE64`/`STORE_PASSWORD`/`KEY_ALIAS`/`KEY_PASSWORD` Secrets),
+  否则签名变化会导致无法覆盖安装
+- 打 tag 会自动创建 GitHub Release,附件名 `cartracker-<tag>.apk`
+- App 启动时请求 `https://api.github.com/repos/yg070520/encore-gps-uploader/releases/latest`,
+  标签版本比当前 `versionName` 大就弹升级提示;点「立即更新」在应用内下载并直接拉起安装器
+- 升级判断会读 Release 里的第一个 `.apk` 附件,所以附件名不影响升级
+
 ## 日志位置
 `/sdcard/Android/data/com.example.cartracker/files/`
 - `events.log`  事件: PROCESS_START / BOOT_RECEIVER / SERVICE_* / WATCHDOG / BCAST / AMAP / HEARTBEAT / GPS
