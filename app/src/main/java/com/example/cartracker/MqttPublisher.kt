@@ -6,6 +6,7 @@ import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken
 import org.eclipse.paho.client.mqttv3.MqttAsyncClient
 import org.eclipse.paho.client.mqttv3.MqttCallbackExtended
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions
+import org.eclipse.paho.client.mqttv3.MqttException
 import org.eclipse.paho.client.mqttv3.MqttMessage
 import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence
 import java.util.concurrent.Executors
@@ -46,29 +47,16 @@ object MqttPublisher {
     @Synchronized
     fun start(context: Context) {
         appContext = context.applicationContext
-        if (client == null) {
-            try {
-                client = MqttAsyncClient(
-                    brokerUri,
-                    clientId,
-                    MemoryPersistence()
-                ).also { newClient ->
-                    newClient.setCallback(callback)
-                }
-                log("MQTT_INIT", "$brokerUri topic=$statusTopic clientId=$clientId")
-            } catch (e: Exception) {
-                log("MQTT_INIT_FAIL", e.toString())
-            }
-        }
+        scheduler.execute { ensureClient() }
         scheduleConnect(0L)
     }
 
     fun publish(context: Context, payload: String) = publishTo(context, statusTopic, payload)
 
     fun publishTo(context: Context, topic: String, payload: String) {
-        start(context)
+        appContext = context.applicationContext
         scheduler.execute {
-            val current = client ?: return@execute
+            val current = ensureClient() ?: return@execute
             if (!current.isConnected) {
                 scheduleConnect(0L)
                 return@execute
@@ -83,10 +71,32 @@ object MqttPublisher {
                 )
             } catch (e: Exception) {
                 logPublishError(e)
-                scheduleConnect(0L)
+                if (!isQueueFull(e)) scheduleConnect(0L)
             }
         }
     }
+
+    /** 客户端构造会加载 Paho 的全部类，必须放在后台线程，不能进 Application.onCreate。 */
+    private fun ensureClient(): MqttAsyncClient? {
+        client?.let { return it }
+        return try {
+            MqttAsyncClient(
+                brokerUri,
+                clientId,
+                MemoryPersistence()
+            ).also { newClient ->
+                newClient.setCallback(callback)
+                client = newClient
+                log("MQTT_INIT", "$brokerUri topic=$statusTopic clientId=$clientId")
+            }
+        } catch (e: Exception) {
+            log("MQTT_INIT_FAIL", e.toString())
+            null
+        }
+    }
+
+    private fun isQueueFull(e: Exception): Boolean =
+        (e as? MqttException)?.reasonCode == MqttException.REASON_CODE_MAX_INFLIGHT.toInt()
 
     private val callback = object : MqttCallbackExtended {
         override fun connectComplete(reconnect: Boolean, serverURI: String?) {
@@ -104,8 +114,7 @@ object MqttPublisher {
     }
 
     private fun scheduleConnect(delayMs: Long) {
-        val current = client ?: return
-        if (current.isConnected || !reconnectScheduled.compareAndSet(false, true)) return
+        if (!reconnectScheduled.compareAndSet(false, true)) return
 
         scheduler.schedule({
             reconnectScheduled.set(false)
@@ -114,7 +123,7 @@ object MqttPublisher {
     }
 
     private fun connect() {
-        val current = client ?: return
+        val current = ensureClient() ?: return
         if (current.isConnected || !connecting.compareAndSet(false, true)) return
 
         scheduler.execute {

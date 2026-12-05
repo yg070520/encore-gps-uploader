@@ -36,6 +36,7 @@ class TrackService : Service() {
 
         private const val CONNECTIVITY = "android.net.conn.CONNECTIVITY_CHANGE"
         private const val AMAP = "AUTONAVI_STANDARD_BROADCAST_SEND"
+        private const val CARINFO_INTERVAL_MS = 30_000L
 
         val STANDARD_ACTIONS = listOf(
             Intent.ACTION_SCREEN_ON,
@@ -89,6 +90,7 @@ class TrackService : Service() {
     private var amapSuppressed = 0
     private val amapLast = HashMap<String, Long>()
     private var lastSleepMs = 0L
+    private var channelReady = false
 
     private var carInfoPublishes = 0L
 
@@ -115,7 +117,7 @@ class TrackService : Service() {
                     )
                 }
             }
-            handler.postDelayed(this, 5_000)
+            handler.postDelayed(this, CARINFO_INTERVAL_MS)
         }
     }
 
@@ -207,23 +209,31 @@ class TrackService : Service() {
         running = true
         lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         lastSleepMs = SystemClock.elapsedRealtime() - SystemClock.uptimeMillis()
+
+        // 必须在 5 秒内进入前台；其余初始化全部推迟到 onCreate 返回之后。
         goForeground()
-        Logger.event(this, "SERVICE_CREATE", "")
+        handler.post {
+            try {
+                Logger.event(this, "SERVICE_CREATE", "")
 
-        if (USE_WAKELOCK) {
-            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "cartracker:track").apply { acquire() }
+                if (USE_WAKELOCK) {
+                    val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                    wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "cartracker:track").apply { acquire() }
+                }
+
+                val f = IntentFilter()
+                (STANDARD_ACTIONS + VENDOR_GUESS_ACTIONS + AMAP_ACTIONS).forEach { f.addAction(it) }
+                registerReceiver(dynReceiver, f)
+
+                registerReceiver(carInfoReceiver, IntentFilter(CarInfo.ACTION))
+
+                registerGnss()
+            } catch (e: Exception) {
+                Logger.event(this, "SERVICE_INIT_FAIL", e.toString())
+            }
         }
-
-        val f = IntentFilter()
-        (STANDARD_ACTIONS + VENDOR_GUESS_ACTIONS + AMAP_ACTIONS).forEach { f.addAction(it) }
-        registerReceiver(dynReceiver, f)
-
-        registerReceiver(carInfoReceiver, IntentFilter(CarInfo.ACTION))
-
-        registerGnss()
         handler.postDelayed(beat, 60_000)
-        handler.postDelayed(carInfoBeat, 5_000)
+        handler.postDelayed(carInfoBeat, CARINFO_INTERVAL_MS)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -242,10 +252,11 @@ class TrackService : Service() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val b: Notification.Builder
         if (Build.VERSION.SDK_INT >= 26) {
-            if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+            if (!channelReady) {
                 nm.createNotificationChannel(
                     NotificationChannel(CHANNEL_ID, "Tracking", NotificationManager.IMPORTANCE_LOW)
                 )
+                channelReady = true
             }
             b = Notification.Builder(this, CHANNEL_ID)
         } else {

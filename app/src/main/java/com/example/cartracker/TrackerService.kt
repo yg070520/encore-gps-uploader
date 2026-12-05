@@ -21,6 +21,7 @@ class TrackerService : Service() {
 
         private const val CHANNEL_ID = "navishell_start"
         private const val NOTIFICATION_ID = 2
+        @Volatile private var channelReady = false
     }
 
     override fun onCreate() {
@@ -52,7 +53,7 @@ class TrackerService : Service() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val builder: Notification.Builder
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+            if (!channelReady) {
                 nm.createNotificationChannel(
                     NotificationChannel(
                         CHANNEL_ID,
@@ -60,6 +61,7 @@ class TrackerService : Service() {
                         NotificationManager.IMPORTANCE_LOW
                     )
                 )
+                channelReady = true
             }
             builder = Notification.Builder(this, CHANNEL_ID)
         } else {

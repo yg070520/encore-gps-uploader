@@ -8,6 +8,5 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Logger.event(this, "PROCESS_START", "pid=${Process.myPid()}")
-        MqttPublisher.start(this)
     }
 }
